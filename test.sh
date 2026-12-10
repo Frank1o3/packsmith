@@ -63,11 +63,11 @@ packsmith add "trek" mod
 packsmith add "lithostitched" mod
 packsmith add "tectonic" mod
 packsmith add "terralith" mod
-packsmith add "terralith: restoned" mod
+packsmith add "Terralith: Restoned" mod
 packsmith add "remove stardust labs intro message" mod
 packsmith add "reeses sodium options" mod
-packsmith add "fusion (connected textures)" mod
-packsmith add "franklylib" mod
+packsmith add "Fusion (connected textures)" mod
+packsmith add "Franklylib" mod
 
 packsmith add "Fusion Block Transitions" resourcepack
 packsmith add "Fusion Connected Blocks" resourcepack
@@ -76,7 +76,8 @@ packsmith add "Fusion Emissive Ores" resourcepack
 packsmith add "Translations for Sodium" resourcepack
 packsmith add "Fluid & Foolish" resourcepack
 
-packsmith inject --client-side required --server-side required https://github.com/Frank1o3/anatomica/actions/runs/48675250655/artifacts/16469297348
+packsmith inject --client-side required --server-side required https://cdn.modrinth.com/data/T3ajKLA0/versions/q7NjHKFt/franklylib-1.3.1.jar?mr_download_reason=standalone
+packsmith inject --client-side required --server-side required https://cdn.modrinth.com/data/T3ajKLA0/versions/q7NjHKFt/franklylib-1.3.1.jar?mr_download_reason=standalone
 
 packsmith resolve
 echo ""
