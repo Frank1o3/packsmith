@@ -72,6 +72,21 @@ class ModrinthClient:
 
         return resp.json()
 
+    async def post(
+        self,
+        path: str,
+        *,
+        json_body: Mapping[str, Any],
+        params: QueryParamTypes = None,
+    ) -> Any:
+        async with self._lock:
+            await self._respect_rate_limit()
+
+        resp = await self._client.post(path, params=params, json=json_body)
+        self._update_rate_limit(resp)
+        resp.raise_for_status()
+        return resp.json()
+
     async def search(
         self, name: str, project_type: ProjectType, loader: str, game_version: str
     ) -> Search:
@@ -91,6 +106,14 @@ class ModrinthClient:
     async def get_project(self, project_id: str) -> Hit:
         endpoint = f"/project/{project_id}"
         return Hit.model_validate(await self.get(endpoint))
+
+    async def get_projects(self, project_ids: Sequence[str]) -> list[Hit]:
+        """Fetch several project records in one request."""
+        if not project_ids:
+            return []
+
+        projects = await self.get("/projects", params={"ids": json.dumps(project_ids)})
+        return [Hit.model_validate(project) for project in projects]
 
     async def get_project_versions(
         self,
@@ -113,6 +136,58 @@ class ModrinthClient:
     async def get_version(self, version_id: str) -> ProjectVersion:
         endpoint = f"/version/{version_id}"
         return ProjectVersion.model_validate(await self.get(endpoint))
+
+    async def get_versions(self, version_ids: Sequence[str]) -> list[ProjectVersion]:
+        """Fetch several version records in one request."""
+        if not version_ids:
+            return []
+
+        versions = await self.get("/versions", params={"ids": json.dumps(version_ids)})
+        return ProjectVersions.validate_python(versions)
+
+    async def get_version_files(
+        self, hashes: Sequence[str], *, algorithm: str = "sha1"
+    ) -> dict[str, ProjectVersion]:
+        """Resolve file hashes to their published version records."""
+        if not hashes:
+            return {}
+
+        result = await self.post(
+            "/version_files",
+            json_body={"hashes": list(hashes), "algorithm": algorithm},
+        )
+        return {
+            file_hash: ProjectVersion.model_validate(version)
+            for file_hash, version in result.items()
+        }
+
+    async def get_latest_versions_from_files(
+        self,
+        hashes: Sequence[str],
+        *,
+        loaders: Sequence[str],
+        game_versions: Sequence[str],
+        version_types: Sequence[str] | None = None,
+        algorithm: str = "sha1",
+    ) -> dict[str, ProjectVersion]:
+        """Find compatible updates for multiple Modrinth file hashes."""
+        if not hashes:
+            return {}
+
+        body: dict[str, Any] = {
+            "hashes": list(hashes),
+            "algorithm": algorithm,
+            "loaders": list(loaders),
+            "game_versions": list(game_versions),
+        }
+        if version_types is not None:
+            body["version_types"] = list(version_types)
+
+        result = await self.post("/version_files/update", json_body=body)
+        return {
+            file_hash: ProjectVersion.model_validate(version)
+            for file_hash, version in result.items()
+        }
 
     def _update_rate_limit(self, resp: Response) -> None:
         headers = resp.headers

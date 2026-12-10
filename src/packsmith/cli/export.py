@@ -47,24 +47,55 @@ def build_pack_file(
 ) -> ModPack:
     pack = ModPack(name=manifest.name)
 
-    for package in lock.packages:
-        if (
-            package.file is None
-            or package.project_type is None
-            or package.client_side is None
-            or package.server_side is None
-        ):
-            continue
+    exportable = {
+        package.project_id: package
+        for package in lock.packages
+        if package.file is not None
+        and package.project_type is not None
+        and package.client_side is not None
+        and package.server_side is not None
+    }
 
-        if side == "client" and package.client_side == "unsupported":
-            continue
-        if side == "server" and package.server_side == "unsupported":
-            continue
-        if (
-            side == "both"
-            and package.client_side == "unsupported"
-            and package.server_side == "unsupported"
-        ):
+    if side == "client":
+        included_ids = {
+            project_id
+            for project_id, package in exportable.items()
+            if package.client_side != "unsupported"
+        }
+        required_client_dependencies: set[str] = set()
+        pending = list(included_ids)
+
+        while pending:
+            package = exportable[pending.pop()]
+            for dependency in package.dependencies:
+                if dependency.dependency_type != "required":
+                    continue
+
+                required_client_dependencies.add(dependency.project_id)
+                if (
+                    dependency.project_id in exportable
+                    and dependency.project_id not in included_ids
+                ):
+                    included_ids.add(dependency.project_id)
+                    pending.append(dependency.project_id)
+    elif side == "server":
+        included_ids = {
+            project_id
+            for project_id, package in exportable.items()
+            if package.server_side != "unsupported"
+        }
+        required_client_dependencies = set()
+    else:
+        included_ids = {
+            project_id
+            for project_id, package in exportable.items()
+            if package.client_side != "unsupported"
+            or package.server_side != "unsupported"
+        }
+        required_client_dependencies = set()
+
+    for package in lock.packages:
+        if package.project_id not in included_ids:
             continue
 
         filename = (
@@ -74,9 +105,14 @@ def build_pack_file(
         )
         source_path = _get_export_path(package, Path.cwd()) / filename
         path = source_path.relative_to(Path.cwd()).as_posix()
+        client_environment = (
+            "required"
+            if package.project_id in required_client_dependencies
+            else package.client_side
+        )
         pack.files.append(
             ModPackFile(
-                env=Env(client=package.client_side, server=package.server_side),
+                env=Env(client=client_environment, server=package.server_side),
                 hashes=package.file.hashes,
                 path=path.removeprefix("overrides/")
                 if path.startswith("overrides/")
@@ -101,6 +137,13 @@ def export_pack(
     side: Literal["client", "server", "both"] = "both",
 ) -> None:
     path = Path.cwd()
+
+    if side == "client" and lock.dependency_graph_version < 1:
+        console.print(
+            "[yellow]Dependency edges are missing from this lock file. "
+            "Run 'packsmith resolve' before exporting to include required "
+            "server-side dependencies of client packages.[/yellow]"
+        )
 
     register_file = path / "meta.json"
     pack_file = path / "modrinth.index.json"

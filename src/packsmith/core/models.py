@@ -8,7 +8,14 @@ from enum import IntEnum
 from operator import attrgetter
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    field_validator,
+)
 
 FUZZY_THRESHOLD = 0.80
 ERROR_NOT_IN_PACK = "Command must be ran in the modpack directory"
@@ -115,7 +122,9 @@ class BaseAPIModel(BaseModel):
 
 
 class Hit(BaseAPIModel):
-    project_id: str = ""
+    project_id: str = Field(
+        default="", validation_alias=AliasChoices("project_id", "id")
+    )
     project_type: ProjectType = "mod"
     slug: str = ""
     title: str = ""
@@ -250,9 +259,12 @@ class File(BaseAPIModel):
     hashes: Hashes
     size: int
     filename: str | None = None
+    primary: bool = False
+    file_type: str | None = None
 
 
 class ProjectVersion(BaseAPIModel):
+    id: str = ""
     game_versions: list[str] = Field(default_factory=list)
     loaders: list[str] = Field(default_factory=list)
     project_id: str
@@ -325,10 +337,16 @@ class ModPack(BaseAPIModel):
     dependencies: dict[str, str] = Field(default_factory=dict)
 
 
+class LockDependency(BaseModel):
+    project_id: str
+    dependency_type: DependencyType = "required"
+
+
 class LockPackage(BaseModel):
     project_id: str
     project_type: ProjectType | None = None
     file: File | None = None
+    dependencies: list[LockDependency] = Field(default_factory=list)
     state: State = "pending"
     client_side: Environment | None = None
     server_side: Environment | None = None
@@ -340,3 +358,4 @@ class LockPackage(BaseModel):
 
 class LockFile(BaseModel):
     packages: list[LockPackage] = Field(default_factory=list)
+    dependency_graph_version: int = 0

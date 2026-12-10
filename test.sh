@@ -1,59 +1,82 @@
 #!/bin/bash
 
-rm -r "Frank Pack"
+rm -rf "Frank Pack"
 
-packsmith init "Frank Pack" 26.2 fabric 0.19.3
+packsmith init "Frank Pack" 26.3 fabric 0.20.1
 cd "Frank Pack"
 
 # client mods & some are server side compatible
-packsmith add "sodium" mod
-packsmith add "iris" mod
-packsmith add "sodium extra" mod
 packsmith add "entity culling" mod
 packsmith add "ferritecore" mod
-packsmith add "Mod Menu" mod
-packsmith add "Lithium" mod
-packsmith add "ImmediatelyFast" mod
-packsmith add "More Culling" mod
-packsmith add "BadOptimizations" mod
-packsmith add "Debugify" mod
-packsmith add "Cubes without borders" mod
-packsmith add "Remove Reloading Screen" mod
-packsmith add "First-person model" mod
-packsmith add "Resourcify" mod
-packsmith add "Scalablelux" mod
-packsmith add "Ksyxis" mod
-packsmith add "Skeleton AI Fix" mod
-packsmith add "LazyAI" mod
-packsmith add "Modernfix-mvus" mod
+packsmith add "lithium" mod
+packsmith add "immediatelyfast" mod
+packsmith add "sodium extra" mod
+packsmith add "more culling" mod
+packsmith add "dynamic fps" mod
+packsmith add "badoptimizations" mod
+packsmith add "krypton" mod
+packsmith add "cubes without borders" mod
+packsmith add "concurrent chunk management engine (fabric)" mod
+packsmith add "debugify" mod
+packsmith add "remove reloading screen" mod
+packsmith add "let me despawn" mod
+packsmith add "fastquit" mod
+packsmith add "servercore" mod
+packsmith add "particle core" mod
+packsmith add "ixeris" mod
+packsmith add "scalablelux" mod
+packsmith add "modernfix-mvus" mod
+packsmith add "fast noise" mod
+packsmith add "asyncparticles" mod
+packsmith add "ksyxis" mod
+packsmith add "gnetum" mod
+packsmith add "async logger" mod
+packsmith add "better block entities" mod
+packsmith add "skeleton ai fix" mod
+packsmith add "async" mod
+packsmith add "jasione" mod
+packsmith add "lazyai" mod
+packsmith add "fabric api" mod
+packsmith add "mod menu" mod
+packsmith add "cloth config api" mod
+packsmith add "lambdynamiclights" mod
+packsmith add "xaero's minimap" mod
+packsmith add "xaero's world map" mod
+packsmith add "sound physics remastered" mod
+packsmith add "mouse tweaks" mod
+packsmith add "presence footsteps" mod
+packsmith add "falling leaves" mod
+packsmith add "let me despawn" mod
+packsmith add "attributefix" mod
+packsmith add "wavey capes" mod
+packsmith add "leaves be gone" mod
+packsmith add "do a barrel roll" mod
+packsmith add "punchy!" mod
+packsmith add "punchy! moves" mod
+packsmith add "better combat" mod
+packsmith add "spatial gui" mod
+packsmith add "sword blocking mechanics" mod
+packsmith add "first-person model" mod
+packsmith add "drip sounds" mod
+packsmith add "particle rain" mod
+packsmith add "trek" mod
+packsmith add "lithostitched" mod
+packsmith add "tectonic" mod
+packsmith add "terralith" mod
+packsmith add "terralith: restoned" mod
+packsmith add "remove stardust labs intro message" mod
+packsmith add "reeses sodium options" mod
 packsmith add "fusion (connected textures)" mod
-packsmith add "Zoomify" mod
-packsmith add "LambDynamicLights" mod
-packsmith add "Voice-Chat-Interaction" mod
-packsmith add "Sound-Physics Remastered" mod
-packsmith add "Xaero's-Minimap" mod
-packsmith add "Xaero's World Map" mod
-packsmith add "Female-Gender" mod
-packsmith add "Concurrent Chunk Management Engine (Fabric)" mod
-packsmith add "C2ME OpenCL Acceleration Module" mod
-packsmith add "Let Me Despawn" mod
-packsmith add "NoisiumForked" mod
-packsmith add "ServerCore" mod
-packsmith add "Leaves Be Gone" mod
-packsmith add "Entity Texture Features" mod
-packsmith add "Entity Model Features" mod
+packsmith add "franklylib" mod
 
 packsmith add "Fusion Block Transitions" resourcepack
 packsmith add "Fusion Connected Blocks" resourcepack
 packsmith add "Fusion Connected Glass" resourcepack
 packsmith add "Fusion Emissive Ores" resourcepack
 packsmith add "Translations for Sodium" resourcepack
-packsmith add "Fresh Animations" resourcepack
-packsmith add "Fresh Animations: Extensions" resourcepack
-packsmith add "Fresh Animations: Player Extension" resourcepack
+packsmith add "Fluid & Foolish" resourcepack
 
-packsmith add "MakeUp - Ultra Fast" shader
-packsmith add "E - LITE Shaders (MakeUp edit)" shader
+packsmith inject --client-side required --server-side required https://github.com/Frank1o3/anatomica/actions/runs/48675250655/artifacts/16469297348
 
 packsmith resolve
 echo ""
@@ -62,5 +85,5 @@ packsmith download
 echo ""
 
 packsmith export --server
-packsmith export --server --client
+packsmith export --client
 cd ..

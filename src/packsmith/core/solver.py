@@ -7,7 +7,9 @@ from datetime import timedelta
 from packsmith.api import ModrinthClient
 from packsmith.core.models import (
     Dependency,
+    DependencyType,
     Hit,
+    LockDependency,
     LockFile,
     LockPackage,
     Manifest,
@@ -19,7 +21,7 @@ from packsmith.core.models import (
 MAX_CONCURRENT_REQUESTS = 5
 LIMIT_ATTEMPTS = 3
 
-DependencyRef = tuple[str, "ProjectType | None", "str | None"]
+DependencyRef = tuple[str, ProjectType | None, str | None, DependencyType]
 
 
 class Resolver:
@@ -105,17 +107,6 @@ class Resolver:
             return hit.title
         return project_id
 
-    async def _resolve_dependency(
-        self, dep: Dependency
-    ) -> tuple[str | None, str | None]:
-        if dep.version_id:
-            version = await self._fetch_version(dep.version_id)
-            if version is None:
-                return dep.project_id, None
-            return version.project_id, dep.version_id
-
-        return dep.project_id, None
-
     # -------------------------
     # Version selection
     # -------------------------
@@ -188,57 +179,26 @@ class Resolver:
         if current_id is None:
             existing.pinned_version_id = incoming_version_id
             existing.pinned_by = requested_by
+            existing.state = "pending"
+            existing.attempts = 0
             return
 
         if current_id == incoming_version_id:
             return
 
-        current_version, incoming_version = await asyncio.gather(
-            self._fetch_version(current_id),
-            self._fetch_version(incoming_version_id),
-        )
-
-        if current_version is None or incoming_version is None:
-            # Can't compare publish dates - leave the existing pin alone
-            # rather than churn state on incomplete data.
-            return
-
-        candidates = [
-            (current_version, current_id, existing.pinned_by),
-            (incoming_version, incoming_version_id, requested_by),
-        ]
-        # Stable sort: on an exact tie, keeps whichever was already in
-        # effect rather than flip-flopping.
-        candidates.sort(key=lambda c: c[0].published, reverse=True)
-        kept_version, kept_id, kept_by = candidates[0]
-        dropped_version, dropped_id, dropped_by = candidates[1]
-
-        if kept_id == incoming_version_id:
-            existing.pinned_version_id = incoming_version_id
-            existing.pinned_by = requested_by
-            # Force a fresh resolve against the newly-chosen pin.
-            existing.state = "pending"
-            existing.attempts = 0
-
         dep_name = await self._display_name(existing.project_id)
-        kept_by_name = (
-            await self._display_name(kept_by) if kept_by else "an earlier dependent"
-        )
-        dropped_by_name = (
-            await self._display_name(dropped_by)
-            if dropped_by
+        current_by_name = (
+            await self._display_name(existing.pinned_by)
+            if existing.pinned_by
             else "an earlier dependent"
         )
-
+        incoming_by_name = await self._display_name(requested_by)
+        existing.state = "conflict"
+        existing.attempts = 0
         self.warnings.append(
-            f"'{dep_name}': kept version "
-            f"{kept_version.version_number or kept_id} (wanted by "
-            f"'{kept_by_name}', newer) instead of version "
-            f"{dropped_version.version_number or dropped_id} wanted by "
-            f"'{dropped_by_name}'. If you run into problems involving "
-            f"'{dep_name}', '{dropped_by_name}' expects an older version "
-            f"than what's installed - that's the mod to check or remove "
-            f"first."
+            f"'{dep_name}' has conflicting exact version requirements: "
+            f"version {current_id} from '{current_by_name}' and version "
+            f"{incoming_version_id} from '{incoming_by_name}'."
         )
 
     # -------------------------
@@ -250,31 +210,105 @@ class Resolver:
         dependencies: list[Dependency],
         current_project: str,
     ) -> list[DependencyRef]:
-        dep_ids: list[DependencyRef] = []
+        selected = [
+            dep
+            for dep in dependencies
+            if dep.dependency_type not in {"embedded"}
+            and (dep.dependency_type != "optional" or self.include_optional)
+        ]
 
-        for dep in dependencies:
-            dep_type = dep.dependency_type
+        # Version IDs are exact pins. Resolve all pins for this version in a
+        # single API call instead of making one request for every dependency.
+        missing_version_ids = list(
+            dict.fromkeys(
+                dep.version_id
+                for dep in selected
+                if dep.version_id and dep.version_id not in self.version_cache
+            )
+        )
+        for start in range(0, len(missing_version_ids), 50):
+            batch = missing_version_ids[start : start + 50]
+            try:
+                async with self.semaphore:
+                    versions = await self.client.get_versions(batch)
+            except Exception:  # noqa: BLE001
+                versions = []
 
-            project_id, pinned_version_id = await self._resolve_dependency(dep)
+            returned_ids = set()
+            for version in versions:
+                if version.id:
+                    self.version_cache[version.id] = version
+                    returned_ids.add(version.id)
+            for version_id in batch:
+                if version_id not in returned_ids:
+                    self.version_cache[version_id] = None
+
+        resolved: list[tuple[str, str | None, DependencyType]] = []
+        for dep in selected:
+            version = self.version_cache.get(dep.version_id) if dep.version_id else None
+            project_id = (version.project_id if version else None) or dep.project_id
             if not project_id:
                 continue
 
-            if dep_type == "incompatible":
+            if dep.dependency_type == "incompatible":
                 self._register_incompatibility(current_project, project_id)
                 continue
 
-            if dep_type == "embedded":
-                continue
+            resolved.append((project_id, dep.version_id, dep.dependency_type))
 
-            if dep_type == "optional" and not self.include_optional:
-                continue
+        missing_project_ids = list(
+            dict.fromkeys(
+                project_id
+                for project_id, _, _ in resolved
+                if project_id not in self.project_cache
+            )
+        )
+        for start in range(0, len(missing_project_ids), 50):
+            batch = missing_project_ids[start : start + 50]
+            try:
+                async with self.semaphore:
+                    projects = await self.client.get_projects(batch)
+            except Exception:  # noqa: BLE001
+                projects = []
 
-            hit = await self._fetch_project(project_id)
-            real_type = hit.project_type if hit else None
+            returned_ids = set()
+            for project in projects:
+                if project.project_id:
+                    self.project_cache[project.project_id] = project
+                    returned_ids.add(project.project_id)
+            for project_id in batch:
+                if project_id not in returned_ids:
+                    self.project_cache[project_id] = None
 
-            dep_ids.append((project_id, real_type, pinned_version_id))
+        return [
+            (
+                project_id,
+                (
+                    self.project_cache[project_id].project_type
+                    if self.project_cache[project_id]
+                    else None
+                ),
+                pinned_version_id,
+                dependency_type,
+            )
+            for project_id, pinned_version_id, dependency_type in resolved
+        ]
 
-        return dep_ids
+    @staticmethod
+    def _record_dependency(
+        package: LockPackage, project_id: str, dependency_type: DependencyType
+    ) -> None:
+        for dependency in package.dependencies:
+            if dependency.project_id == project_id:
+                if dependency_type == "required":
+                    dependency.dependency_type = "required"
+                return
+        package.dependencies.append(
+            LockDependency(project_id=project_id, dependency_type=dependency_type)
+        )
+        package.dependencies.append(
+            LockDependency(project_id=project_id, dependency_type=dependency_type)
+        )
 
     # -------------------------
     # Package resolution
@@ -337,6 +371,7 @@ class Resolver:
         package.file = wanted.files[0]
         package.state = "resolved"
         package.version_number = wanted.version_number
+        package.dependencies.clear()
 
         return await self._filter_dependency_ids(
             wanted.dependencies,
@@ -356,7 +391,12 @@ class Resolver:
         new_packages: list[LockPackage] = []
 
         for pkg, dep_ids in zip(pending_packages, results, strict=False):
-            for project_id, project_type, pinned_version_id in dep_ids:
+            for (
+                project_id,
+                project_type,
+                pinned_version_id,
+                dependency_type,
+            ) in dep_ids:
                 if self._is_conflict(project_id, seen):
                     if project_id in self.root_projects:
                         # root vs root conflict → mark
@@ -364,12 +404,12 @@ class Resolver:
                     # dependency loses → skip
                     continue
 
+                self._record_dependency(pkg, project_id, dependency_type)
+
                 existing = self.package_index.get(project_id)
 
                 if existing is not None:
-                    # Don't let a dependency pin hijack something the user
-                    # explicitly added themselves.
-                    if pinned_version_id and project_id not in self.root_projects:
+                    if pinned_version_id:
                         await self._reconcile_pin(
                             existing, pinned_version_id, requested_by=pkg.project_id
                         )

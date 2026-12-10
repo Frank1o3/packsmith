@@ -54,6 +54,12 @@ def resolve(  # noqa: C901
     manifest = Manifest.model_validate_json(register_file.read_text("UTF-8"))
     lock = load_lock(lock_file)
 
+    if lock.dependency_graph_version < 1:
+        for package in lock.packages:
+            package.dependencies.clear()
+            package.state = "pending"
+            package.attempts = 0
+
     resolver = Resolver(manifest, include_optional=include_optional)
 
     async def _write_lock() -> None:
@@ -69,6 +75,7 @@ def resolve(  # noqa: C901
 
             console.print("Resolving dependency graph...")
             await resolver.second_layer(lock)
+            lock.dependency_graph_version = 1
 
             console.print("Writing lock file...")
             await _write_lock()
