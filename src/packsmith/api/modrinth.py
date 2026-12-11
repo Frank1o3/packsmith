@@ -88,13 +88,16 @@ class ModrinthClient:
         return resp.json()
 
     async def search(
-        self, name: str, project_type: ProjectType, loader: str, game_version: str
+        self,
+        name: str,
+        project_type: ProjectType,
+        loader: str | None = None,
+        game_version: str | None = None,
     ) -> Search:
-        facets = [
-            [f"project_type:{project_type}"],
-            [f"versions:{game_version}"],
-        ]
-        if project_type == "mod":
+        facets = [[f"project_type:{project_type}"]]
+        if game_version:
+            facets.append([f"versions:{game_version}"])
+        if project_type == "mod" and loader:
             facets.append([f"categories:{loader}"])
         params = {
             "query": name,

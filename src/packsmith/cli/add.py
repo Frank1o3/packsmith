@@ -31,7 +31,10 @@ if TYPE_CHECKING:
 
 
 async def search(
-    name: str, project_type: ProjectType, loader: str, game_version: str
+    name: str,
+    project_type: ProjectType,
+    loader: str | None = None,
+    game_version: str | None = None,
 ) -> Search:
     client = ModrinthClient()
     try:

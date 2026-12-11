@@ -44,6 +44,37 @@ packsmith add <name> mod
 
 You can also use other project types such as `resourcepack` or `shader`.
 
+To exclude a project from the pack and dependency resolution:
+
+```bash
+packsmith exclude "Sodium Extra" mod
+```
+
+Then run `packsmith resolve` to remove it from the lock file and skip it if
+another project's dependencies request it.
+
+To prefer one project over another when resolving dependencies, define a
+directed conflict rule:
+
+```bash
+packsmith conflict "Punchy" mod "Not Enough Animations" mod
+```
+
+The first project is preferred. If the second project is explicitly in the
+manifest, it is replaced; if it appears as a dependency, the preferred project
+is resolved instead. Project types can differ, including `resourcepack` and
+`shader`. Run `packsmith resolve` to apply the rule.
+
+To always include one project whenever another project is selected, define an
+inclusion rule:
+
+```bash
+packsmith include "Punchy! Moves" mod with "Punchy!" mod
+```
+
+This includes Punchy! Moves whenever Punchy! is present, even if Modrinth does
+not list it as a dependency. Excluded projects are still skipped.
+
 3. Resolve dependencies:
 
 ```bash

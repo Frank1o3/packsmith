@@ -35,6 +35,7 @@ ProjectType = Literal[
     "shader",
     "datapack",
 ]
+PackProjectType = Literal["mod", "resourcepack", "shader"]
 Environment = Literal[
     "unsupported",
     "optional",
@@ -52,6 +53,7 @@ VersionType = Literal[
     "alpha",
 ]
 State = Literal["pending", "resolved", "failed", "conflict"]
+LOCK_DEPENDENCY_GRAPH_VERSION = 2
 
 EnvironmentValue = Literal[
     "client_only",
@@ -305,6 +307,24 @@ class Identifier(BaseAPIModel):
     name: str
 
 
+class ExcludedProject(Identifier):
+    project_type: ProjectType
+
+
+class ConflictProject(Identifier):
+    project_type: PackProjectType
+
+
+class ProjectConflict(BaseModel):
+    preferred: ConflictProject
+    conflicting: ConflictProject
+
+
+class ProjectInclusion(BaseModel):
+    included: ConflictProject
+    with_project: ConflictProject
+
+
 class Manifest(BaseAPIModel):
     name: str
     game_version: str
@@ -313,6 +333,9 @@ class Manifest(BaseAPIModel):
     mods: list[Identifier] = Field(default_factory=list)
     resourcepacks: list[Identifier] = Field(default_factory=list)
     shaderpacks: list[Identifier] = Field(default_factory=list)
+    excluded: list[ExcludedProject] = Field(default_factory=list)
+    conflicts: list[ProjectConflict] = Field(default_factory=list)
+    includes: list[ProjectInclusion] = Field(default_factory=list)
 
 
 class Env(BaseAPIModel):
@@ -347,6 +370,7 @@ class LockPackage(BaseModel):
     project_type: ProjectType | None = None
     file: File | None = None
     dependencies: list[LockDependency] = Field(default_factory=list)
+    is_injected: bool = False
     state: State = "pending"
     client_side: Environment | None = None
     server_side: Environment | None = None

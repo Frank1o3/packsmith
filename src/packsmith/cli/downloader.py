@@ -202,11 +202,8 @@ async def _download_all(
             console.print(f"[red]Download failed:[/red] {result}")
             continue
 
-        package, path, message = result
-        if message:
-            console.print(f"[cyan]Skipped existing file:[/cyan] {path.name}")
-        else:
-            console.print(f"[green]Downloaded:[/green] {path.name}")
+        # Successful downloads and valid existing files are already represented
+        # by the progress display; keep the completion output for failures only.
 
     if failures:
         message = f"{failures} file(s) failed to download."

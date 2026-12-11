@@ -13,6 +13,7 @@ import typer
 from packsmith.cli.ui import console
 from packsmith.core.models import (
     Env,
+    LOCK_DEPENDENCY_GRAPH_VERSION,
     LockFile,
     LockPackage,
     Manifest,
@@ -138,7 +139,10 @@ def export_pack(
 ) -> None:
     path = Path.cwd()
 
-    if side == "client" and lock.dependency_graph_version < 1:
+    if (
+        side == "client"
+        and lock.dependency_graph_version < LOCK_DEPENDENCY_GRAPH_VERSION
+    ):
         console.print(
             "[yellow]Dependency edges are missing from this lock file. "
             "Run 'packsmith resolve' before exporting to include required "

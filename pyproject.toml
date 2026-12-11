@@ -4,7 +4,7 @@
     name="packsmith"
     readme="README.md"
     requires-python=">=3.14,<3.15"
-    version="0.2.2"
+    version="0.2.3"
 
     dependencies=["httpx>=0.29.0", "pydantic>=2.14.4", "pyfiglet>=1.0.4", "tomli-w>=1.2.0", "typer>=0.29.3"]
 

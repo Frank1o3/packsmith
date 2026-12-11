@@ -165,6 +165,7 @@ def inject(
         project_type=inject_type,
         client_side=client_side,
         server_side=server_side,
+        is_injected=True,
         attempts=1,
         state="resolved",
         version_number=version,
